@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>参考書 進捗管理PDFメーカー</title>
+    <link rel="stylesheet" href="styles.css?v=1" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Left Control Panel (hidden on print) -->
+      <aside class="sidebar no-print" aria-label="シート設定">
+        <header class="sidebar-header">
+          <div class="brand">
+            <span class="brand-icon" aria-hidden="true">▤</span>
+            <div>
+              <h1>進捗管理PDFメーカー</h1>
+              <p class="brand-sub">参考書・問題集の周回チェック表を作成</p>
+            </div>
+          </div>
+          <div class="quick-presets">
+            <button type="button" class="chip-btn" id="btnPresetStandard">
+              標準（262問・単元なし）
+            </button>
+            <button type="button" class="chip-btn" id="btnPresetUnits">
+              単元ありサンプル
+            </button>
+          </div>
+        </header>
+
+        <div class="sidebar-scroll">
+          <!-- Section 1: Problem count & Title -->
+          <section class="card">
+            <h2 class="card-title">1. 問題数と基本情報</h2>
+
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">総問題数</span>
+                <input
+                  type="number"
+                  id="inputTotalProblems"
+                  min="1"
+                  max="5000"
+                  step="1"
+                  value="262"
+                />
+              </label>
+              <label class="field">
+                <span class="field-label">開始番号</span>
+                <input
+                  type="number"
+                  id="inputStartNumber"
+                  min="1"
+                  max="9999"
+                  step="1"
+                  value="1"
+                />
+              </label>
+            </div>
+            <p class="field-hint" id="problemRangeHint">問題番号: 1 〜 262（全 262 問）</p>
+
+            <div class="field-divider"></div>
+
+            <label class="toggle-row">
+              <input type="checkbox" id="inputShowTitle" />
+              <span>参考書タイトルを上部に表示</span>
+            </label>
+
+            <div id="titleOptionsBox" class="sub-box hidden">
+              <label class="field">
+                <span class="field-label">参考書名・タイトル</span>
+                <input
+                  type="text"
+                  id="inputTitle"
+                  placeholder="例：基礎問題精講 数学I・A"
+                  maxlength="60"
+                />
+              </label>
+              <label class="toggle-row compact">
+                <input type="checkbox" id="inputShowMetaFields" />
+                <span>目標日・氏名欄も表示</span>
+              </label>
+            </div>
+          </section>
+
+          <!-- Section 2: Units -->
+          <section class="card">
+            <div class="card-header-row">
+              <h2 class="card-title">2. 単元設定</h2>
+              <label class="switch">
+                <input type="checkbox" id="inputUseUnits" />
+                <span class="switch-slider"></span>
+                <span class="switch-text" id="unitToggleLabel">設定しない</span>
+              </label>
+            </div>
+
+            <div id="unitOffHint" class="muted-note">
+              単元を分けず、1番から通し番号で表を作成します（PDF標準様式）。
+            </div>
+
+            <div id="unitEditorBox" class="hidden">
+              <div class="unit-status" id="unitStatusBox"></div>
+
+              <div class="unit-list" id="unitList" aria-label="単元リスト"></div>
+
+              <div class="unit-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnAddUnit">
+                  ＋ 単元を追加
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnFillRemaining">
+                  残りを自動追加
+                </button>
+              </div>
+
+              <div class="field-divider"></div>
+
+              <label class="field">
+                <span class="field-label">単元の区切り方</span>
+                <select id="selectUnitBreakMode">
+                  <option value="inline">そのまま連続（単元見出し行を挿入）</option>
+                  <option value="column">単元ごとに次の列から開始</option>
+                  <option value="page">単元ごとに改ページ</option>
+                </select>
+              </label>
+
+              <label class="toggle-row compact">
+                <input type="checkbox" id="inputIncludeUnassigned" />
+                <span>単元未指定の問題も「その他」として出力</span>
+              </label>
+            </div>
+          </section>
+
+          <!-- Section 3: Layout & Style -->
+          <section class="card">
+            <h2 class="card-title">3. 表の様式・レイアウト</h2>
+
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">周回数（チェック列）</span>
+                <select id="selectRounds">
+                  <option value="1">1回</option>
+                  <option value="2" selected>2回（標準）</option>
+                  <option value="3">3回</option>
+                  <option value="4">4回</option>
+                  <option value="5">5回</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">メモ欄（空白列）</span>
+                <select id="selectMemoWidth">
+                  <option value="none">なし</option>
+                  <option value="narrow">狭め</option>
+                  <option value="normal" selected>標準（PDF通り）</option>
+                  <option value="wide">広め</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="field">
+              <span class="field-label">周回列の見出し</span>
+              <div class="round-labels-grid" id="roundLabelsGrid"></div>
+            </div>
+
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">1ページの列ブロック数</span>
+                <select id="selectColumnsPerPage">
+                  <option value="1">1列</option>
+                  <option value="2">2列</option>
+                  <option value="3">3列</option>
+                  <option value="4" selected>4列（標準）</option>
+                  <option value="5">5列</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">1列あたりの行数</span>
+                <input
+                  type="number"
+                  id="inputRowsPerColumn"
+                  min="10"
+                  max="60"
+                  step="1"
+                  value="40"
+                />
+              </label>
+            </div>
+
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">配色テーマ</span>
+                <select id="selectTheme">
+                  <option value="classic-blue" selected>PDF標準（ブルー）</option>
+                  <option value="navy">ネイビー</option>
+                  <option value="emerald">グリーン</option>
+                  <option value="slate">グレー</option>
+                  <option value="mono">モノクロ（白黒印刷）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">用紙の向き（A4）</span>
+                <select id="selectOrientation">
+                  <option value="portrait" selected>A4 縦（標準）</option>
+                  <option value="landscape">A4 横</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">見出しの文字色</span>
+                <select id="selectHeaderTextColor">
+                  <option value="white" selected>白（見やすい）</option>
+                  <option value="black">黒（PDF原本寄り）</option>
+                </select>
+              </label>
+              <div class="field align-end">
+                <label class="toggle-row compact">
+                  <input type="checkbox" id="inputShowPageNumbers" />
+                  <span>ページ番号を表示</span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 4: Saved Bookmarks -->
+          <section class="card">
+            <h2 class="card-title">4. 設定の保存・呼び出し</h2>
+            <div class="save-row">
+              <input
+                type="text"
+                id="inputPresetName"
+                placeholder="保存名（例：青チャート IA）"
+                maxlength="40"
+              />
+              <button type="button" class="btn btn-secondary btn-sm" id="btnSavePreset">
+                保存
+              </button>
+            </div>
+            <div id="savedPresetList" class="saved-preset-list"></div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Right Preview Area -->
+      <main class="workspace">
+        <header class="toolbar no-print">
+          <div class="toolbar-left">
+            <span class="summary-pill" id="summaryBadge">全 2 ページ / 262 問</span>
+            <div class="zoom-group" role="group" aria-label="プレビュー倍率">
+              <button type="button" class="zoom-btn active" data-zoom="fit">自動</button>
+              <button type="button" class="zoom-btn" data-zoom="0.75">75%</button>
+              <button type="button" class="zoom-btn" data-zoom="1">100%</button>
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" class="btn btn-primary" id="btnPrintPdf">
+              <span aria-hidden="true">🖨</span> PDFを保存 / 印刷
+            </button>
+          </div>
+        </header>
+
+        <div class="print-tip no-print">
+          <strong>PDF保存のコツ：</strong>
+          「PDFを保存 / 印刷」を押して送信先を<strong>「PDFに保存」</strong>にし、
+          詳細設定で<strong>「背景のグラフィック」にチェック</strong>を入れると色付きの表がそのまま出力されます。
+        </div>
+
+        <div class="preview-viewport" id="previewViewport">
+          <div class="sheets-container" id="sheetsContainer" aria-live="polite"></div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="app.js?v=1"></script>
+  </body>
+</html>
