@@ -83,6 +83,9 @@ export function validateUnits(config) {
 
   const seen = new Map(); // problemNumber -> unitIndex
   const normalized = [];
+  let unitTotalCount = 0;
+  let minUnitStart = null;
+  let maxUnitEnd = null;
 
   units.forEach((u, idx) => {
     const label = (u.name || '').trim() || `単元 ${idx + 1}`;
@@ -105,6 +108,10 @@ export function validateUnits(config) {
       errors.push(`「${label}」の問題数が多すぎます（5000問以内にしてください）。`);
       return;
     }
+
+    unitTotalCount += e - s + 1;
+    if (minUnitStart === null || s < minUnitStart) minUnitStart = s;
+    if (maxUnitEnd === null || e > maxUnitEnd) maxUnitEnd = e;
 
     if (s < startNum || e > endNum) {
       warnings.push(
@@ -151,6 +158,10 @@ export function validateUnits(config) {
     warnings,
     coveredCount: coveredInExpected,
     totalExpected: total,
+    unitTotalCount,
+    uniqueUnitCount: seen.size,
+    minUnitStart,
+    maxUnitEnd,
     missingRanges,
   };
 }

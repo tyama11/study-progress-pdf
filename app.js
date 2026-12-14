@@ -6,7 +6,7 @@ import {
   optimizeLayoutForPages,
   parseBulkUnitsText,
   validateUnits,
-} from './sheet-builder.js?v=2';
+} from './sheet-builder.js?v=3';
 
 const STORAGE_KEY_CURRENT = 'study_progress_pdf_current_v2';
 const STORAGE_KEY_PRESETS = 'study_progress_pdf_presets_v1';
@@ -308,34 +308,94 @@ function renderUnitEditorList() {
   renderUnitStatus();
 }
 
+function syncTotalProblemsToUnits(info) {
+  if (info.minUnitStart === null || info.maxUnitEnd === null) return;
+  state.startNumber = info.minUnitStart;
+  state.totalProblems = Math.max(1, info.maxUnitEnd - info.minUnitStart + 1);
+  dom.inputStartNumber.value = state.startNumber;
+  dom.inputTotalProblems.value = state.totalProblems;
+  saveCurrentState();
+  renderUnitStatus();
+  renderPreview();
+}
+
 function renderUnitStatus() {
   if (!state.useUnits) return;
   const info = validateUnits(state);
 
   dom.unitStatusBox.className = 'unit-status';
+  dom.unitStatusBox.innerHTML = '';
+
+  const textDiv = document.createElement('div');
+  dom.unitStatusBox.appendChild(textDiv);
+
   if (info.errors.length > 0) {
     dom.unitStatusBox.classList.add('err');
-    dom.unitStatusBox.textContent = info.errors[0];
+    textDiv.textContent = info.errors[0];
     return;
   }
 
-  const lines = [];
-  if (info.missingRanges.length === 0 && info.warnings.length === 0) {
+  const startNum = clampInt(state.startNumber, 1, 9999, 1);
+  const endNum = startNum + info.totalExpected - 1;
+  const hasMismatch =
+    info.missingRanges.length > 0 ||
+    info.warnings.length > 0 ||
+    info.unitTotalCount !== info.totalExpected;
+
+  if (!hasMismatch) {
     dom.unitStatusBox.classList.add('ok');
-    dom.unitStatusBox.textContent = `全 ${info.totalExpected} 問が単元に割り当てられています。`;
+    textDiv.textContent = `全 ${info.totalExpected} 問（${startNum}〜${endNum}）が単元に一致しています。`;
     return;
   }
 
   dom.unitStatusBox.classList.add('warn');
+  const lines = [];
   if (info.warnings.length > 0) {
     lines.push(info.warnings[0]);
   }
   if (info.missingRanges.length > 0) {
     lines.push(
-      `設定範囲のうち未割当: ${formatRanges(info.missingRanges)}（割当済 ${info.coveredCount}/${info.totalExpected}問）`
+      `未割当: ${formatRanges(info.missingRanges)}（単元合計 ${info.unitTotalCount}問 / 総問題数 ${info.totalExpected}問）`
+    );
+  } else if (info.unitTotalCount !== info.totalExpected) {
+    lines.push(
+      `単元合計 ${info.unitTotalCount}問 と総問題数 ${info.totalExpected}問 が不一致です。`
     );
   }
-  dom.unitStatusBox.textContent = lines.join(' / ');
+  lines.push(
+    state.includeUnassigned
+      ? '※現在は未割当も「その他」として出力されます。'
+      : '※現在は単元で指定した番号のみ出力されます。'
+  );
+  textDiv.textContent = lines.join(' ');
+
+  const actions = document.createElement('div');
+  actions.className = 'unit-status-actions';
+
+  if (info.minUnitStart !== null && info.maxUnitEnd !== null) {
+    const targetCount = info.maxUnitEnd - info.minUnitStart + 1;
+    if (targetCount !== info.totalExpected || info.minUnitStart !== startNum) {
+      const btnSync = document.createElement('button');
+      btnSync.type = 'button';
+      btnSync.className = 'unit-fix-btn';
+      btnSync.textContent = `総問題数を単元に合わせる（${targetCount}問）`;
+      btnSync.addEventListener('click', () => syncTotalProblemsToUnits(info));
+      actions.appendChild(btnSync);
+    }
+  }
+
+  if (info.missingRanges.length > 0) {
+    const btnFill = document.createElement('button');
+    btnFill.type = 'button';
+    btnFill.className = 'unit-fix-btn';
+    btnFill.textContent = '未割当を単元に追加';
+    btnFill.addEventListener('click', fillRemainingUnits);
+    actions.appendChild(btnFill);
+  }
+
+  if (actions.childElementCount > 0) {
+    dom.unitStatusBox.appendChild(actions);
+  }
 }
 
 function moveUnit(idx, delta) {
@@ -459,25 +519,30 @@ function updateDynamicPrintOrientation() {
 
 /**
  * Compute column widths inside a single block table (in %).
+ * Guarantees enough physical mm width for `maxDigits` so problem numbers never clip.
  */
-function computeSubColumnWidths(rounds, memoWidth, maxDigits, columnsPerPage) {
-  let numW = 16;
-  if (maxDigits >= 4) {
-    numW = columnsPerPage >= 4 ? 22 : 19;
-  } else if (columnsPerPage >= 5) {
-    numW = 21;
-  } else if (columnsPerPage >= 4) {
-    numW = 19;
-  } else if (rounds >= 4) {
-    numW = 15;
-  }
+function computeSubColumnWidths(rounds, memoWidth, maxDigits, columnsPerPage, orientation) {
+  const usableW = orientation === 'landscape' ? 275 : 188;
+  const colW = usableW / Math.max(1, columnsPerPage);
+
+  // Required physical mm for problem number column (tabular-nums + padding)
+  const minNumMm = maxDigits >= 4 ? 10.6 : maxDigits === 3 ? 8.6 : 6.8;
+  const minNumPct = (minNumMm / colW) * 100;
+  const baseNumPct = rounds >= 4 ? 15 : 17;
+  const numW = Math.min(34, Math.max(baseNumPct, Math.ceil(minNumPct)));
 
   let memoW = 0;
   if (memoWidth === 'narrow') memoW = 18;
-  else if (memoWidth === 'normal') memoW = rounds <= 2 ? 37 : rounds === 3 ? 27 : 22;
-  else if (memoWidth === 'wide') memoW = rounds <= 2 ? 45 : rounds === 3 ? 34 : 28;
+  else if (memoWidth === 'normal') memoW = rounds <= 2 ? 36 : rounds === 3 ? 25 : 20;
+  else if (memoWidth === 'wide') memoW = rounds <= 2 ? 44 : rounds === 3 ? 32 : 26;
 
-  const remaining = Math.max(22, 100 - numW - memoW);
+  // Ensure attempt columns always retain enough space
+  const minRoundsTotalPct = rounds * 12;
+  if (numW + memoW + minRoundsTotalPct > 100) {
+    memoW = Math.max(0, 100 - numW - minRoundsTotalPct);
+  }
+
+  const remaining = Math.max(20, 100 - numW - memoW);
   const roundW = remaining / rounds;
   return { numW, memoW, roundW };
 }
@@ -486,7 +551,7 @@ function computeSubColumnWidths(rounds, memoWidth, maxDigits, columnsPerPage) {
  * Compute row height (mm) and font size (pt) so rowsPerColumn + 1 header row
  * always fit cleanly inside A4 without overflowing to a blank page.
  */
-function computeRowMetrics(effectiveCols, effectiveRows) {
+function computeRowMetrics(effectiveCols, effectiveRows, maxDigits) {
   const isLandscape = state.orientation === 'landscape';
   const pageH = isLandscape ? 210 : 297;
   const padV = isLandscape ? 20 : 24;
@@ -504,10 +569,21 @@ function computeRowMetrics(effectiveCols, effectiveRows) {
   else if (rowH < 5.9) fontPt = 7.8;
   else if (effectiveCols >= 5 || state.rounds >= 4) fontPt = 7.5;
 
-  return { rowH: rowH.toFixed(2), fontPt: fontPt.toFixed(1) };
+  let numFontPt = fontPt;
+  if (maxDigits >= 4 && effectiveCols >= 5 && !isLandscape) {
+    numFontPt = Math.min(numFontPt, 6.6);
+  } else if (maxDigits >= 3 && effectiveCols >= 6 && !isLandscape) {
+    numFontPt = Math.min(numFontPt, 6.8);
+  }
+
+  return {
+    rowH: rowH.toFixed(2),
+    fontPt: fontPt.toFixed(1),
+    numFontPt: numFontPt.toFixed(1),
+  };
 }
 
-function buildBlockTable(colItems, rounds, memoWidth, maxDigits, columnsPerPage) {
+function buildBlockTable(colItems, rounds, memoWidth, maxDigits, columnsPerPage, orientation) {
   const table = document.createElement('table');
   table.className = 'block-table';
 
@@ -515,7 +591,8 @@ function buildBlockTable(colItems, rounds, memoWidth, maxDigits, columnsPerPage)
     rounds,
     memoWidth,
     maxDigits,
-    columnsPerPage
+    columnsPerPage,
+    orientation
   );
   const colgroup = document.createElement('colgroup');
 
@@ -673,8 +750,22 @@ function renderPreview() {
 
   const rounds = clampInt(state.rounds, 1, 5, 3);
   const memoWidth = state.memoWidth || 'normal';
-  const maxDigits = String(endNum).length;
-  const { rowH, fontPt } = computeRowMetrics(layout.columnsPerPage, layout.rowsPerColumn);
+  let maxNumberRendered = endNum;
+  layout.pages.forEach((p) => {
+    p.columns.forEach((col) => {
+      col.forEach((item) => {
+        if (item.type === 'problem' && item.number > maxNumberRendered) {
+          maxNumberRendered = item.number;
+        }
+      });
+    });
+  });
+  const maxDigits = String(maxNumberRendered).length;
+  const { rowH, fontPt, numFontPt } = computeRowMetrics(
+    layout.columnsPerPage,
+    layout.rowsPerColumn,
+    maxDigits
+  );
   const isLandscape = state.orientation === 'landscape';
   const showFooter = Boolean(state.showPageNumbers || state.showLegend);
 
@@ -690,6 +781,7 @@ function renderPreview() {
       .join(' ');
     sheet.style.setProperty('--row-h', `${rowH}mm`);
     sheet.style.setProperty('--cell-font', `${fontPt}pt`);
+    sheet.style.setProperty('--num-font', `${numFontPt}pt`);
 
     if (state.showTitle) {
       const header = document.createElement('header');
@@ -705,7 +797,6 @@ function renderPreview() {
         meta.className = 'sheet-meta';
         meta.innerHTML =
           '<span>開始:<span class="sheet-meta-line"></span></span>' +
-          '<span>目標:<span class="sheet-meta-line"></span></span>' +
           '<span>氏名:<span class="sheet-meta-line"></span></span>';
         header.appendChild(meta);
       }
@@ -719,7 +810,14 @@ function renderPreview() {
 
     page.columns.forEach((colItems) => {
       colsGrid.appendChild(
-        buildBlockTable(colItems, rounds, memoWidth, maxDigits, layout.columnsPerPage)
+        buildBlockTable(
+          colItems,
+          rounds,
+          memoWidth,
+          maxDigits,
+          layout.columnsPerPage,
+          state.orientation
+        )
       );
     });
 
@@ -849,6 +947,7 @@ function bindEvents() {
   dom.inputIncludeUnassigned.addEventListener('change', (e) => {
     state.includeUnassigned = e.target.checked;
     saveCurrentState();
+    renderUnitStatus();
     renderPreview();
   });
 

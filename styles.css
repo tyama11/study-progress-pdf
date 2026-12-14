@@ -333,6 +333,32 @@ select:focus {
   border-radius: 7px;
   margin-bottom: 8px;
   border: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.unit-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.unit-fix-btn {
+  appearance: none;
+  border: 1px solid currentColor;
+  background: rgba(255, 255, 255, 0.85);
+  color: inherit;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.unit-fix-btn:hover {
+  background: #ffffff;
 }
 
 .unit-status.ok {
@@ -872,8 +898,9 @@ select:focus {
 .block-table td {
   border: 0.75px solid var(--sheet-border);
   height: var(--row-h);
-  padding: 0 1.2mm;
+  padding: 0 0.8mm;
   vertical-align: middle;
+  line-height: 1;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -884,6 +911,8 @@ select:focus {
   color: var(--sheet-header-fg);
   font-weight: 700;
   text-align: center;
+  vertical-align: middle;
+  line-height: 1;
   font-size: calc(var(--cell-font) - 0.8pt);
   padding: 0 0.3mm;
   text-overflow: clip;
@@ -894,9 +923,11 @@ select:focus {
 }
 
 .block-table tbody td.col-num {
-  text-align: left;
+  text-align: center;
+  vertical-align: middle;
   font-variant-numeric: tabular-nums;
-  padding: 0 0.6mm 0 0.9mm;
+  font-size: var(--num-font, var(--cell-font));
+  padding: 0 0.3mm;
   font-weight: 500;
   text-overflow: clip;
 }
