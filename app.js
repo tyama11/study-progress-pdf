@@ -663,7 +663,7 @@ function buildBlockTable(colItems, rounds, memoWidth, maxDigits, columnsPerPage,
       tr.appendChild(td);
     } else {
       const classes = [];
-      if (item.stripeIndex % 2 === 1) classes.push('zebra');
+      if (rowIdx % 2 === 1) classes.push('zebra');
       if (
         groupEvery5 &&
         (item.stripeIndex + 1) % 5 === 0 &&
