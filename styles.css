@@ -875,7 +875,7 @@ select:focus {
   display: grid;
   grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
   align-items: start;
-  gap: 0;
+  gap: 2mm;
   width: 100%;
   flex: 1;
 }
@@ -886,17 +886,12 @@ select:focus {
   table-layout: fixed;
   font-size: var(--cell-font);
   line-height: 1.15;
-}
-
-/* Overlap shared border between adjacent column tables */
-.block-table:not(:first-child) {
-  margin-left: -0.75px;
-  width: calc(100% + 0.75px);
+  border: 1.5px solid #1e293b;
 }
 
 .block-table th,
 .block-table td {
-  border: 0.75px solid var(--sheet-border);
+  border: 1px solid #64748b;
   height: var(--row-h);
   padding: 0 0.8mm;
   vertical-align: middle;
@@ -909,6 +904,7 @@ select:focus {
 .block-table thead th {
   background: var(--sheet-header-bg);
   color: var(--sheet-header-fg);
+  border-color: #1e293b;
   font-weight: 700;
   text-align: center;
   vertical-align: middle;
@@ -972,7 +968,7 @@ select:focus {
 
 /* 5-problem visual group divider */
 .block-table tbody tr.group-divider td {
-  border-bottom: 1.35px solid #2b3445;
+  border-bottom: 1.5px solid #1e293b;
 }
 
 /* Unit Header Row inside Table */
@@ -982,9 +978,9 @@ select:focus {
   font-weight: 700;
   text-align: left;
   padding: 0 1.6mm;
-  border-top: 1.3px solid var(--sheet-border);
-  border-bottom: 1.1px solid var(--sheet-border);
-  box-shadow: inset 2.2pt 0 0 var(--sheet-header-bg);
+  border-top: 1.5px solid #1e293b;
+  border-bottom: 1.5px solid #1e293b;
+  box-shadow: inset 2.4pt 0 0 var(--sheet-header-bg);
 }
 
 .unit-row-inner {
