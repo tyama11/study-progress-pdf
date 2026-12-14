@@ -796,8 +796,8 @@ function renderPreview() {
         const meta = document.createElement('div');
         meta.className = 'sheet-meta';
         meta.innerHTML =
-          '<span>開始:<span class="sheet-meta-line"></span></span>' +
-          '<span>氏名:<span class="sheet-meta-line"></span></span>';
+          '<span>開始日:<span class="sheet-meta-line"></span></span>' +
+          '<span>修了日:<span class="sheet-meta-line"></span></span>';
         header.appendChild(meta);
       }
 
