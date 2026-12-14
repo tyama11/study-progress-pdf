@@ -192,6 +192,7 @@ body {
 
 input[type="text"],
 input[type="number"],
+textarea,
 select {
   width: 100%;
   padding: 7px 9px;
@@ -204,8 +205,15 @@ select {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+textarea {
+  resize: vertical;
+  line-height: 1.45;
+  font-size: 12px;
+}
+
 input[type="text"]:focus,
 input[type="number"]:focus,
+textarea:focus,
 select:focus {
   outline: none;
   border-color: var(--ui-primary);
@@ -431,6 +439,91 @@ select:focus {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+/* Segmented Control & Page Picker */
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: #edf1f7;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.seg-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.seg-btn.active {
+  background: #ffffff;
+  color: var(--ui-primary);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.page-pick-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 8px;
+  align-items: end;
+}
+
+.page-quick-btns {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.mini-pill {
+  appearance: none;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 7px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.mini-pill:hover {
+  border-color: var(--ui-primary);
+  color: var(--ui-primary);
+}
+
+.mini-pill.active {
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+  color: #fff;
+}
+
+.auto-layout-note {
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #1e3a8a;
+  background: #eaf0ff;
+  border: 1px solid #cddcff;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.auto-layout-note.warn {
+  color: var(--ui-warn-text);
+  background: var(--ui-warn-bg);
+  border-color: var(--ui-warn-border);
 }
 
 /* Round Labels Grid */
@@ -791,7 +884,9 @@ select:focus {
   color: var(--sheet-header-fg);
   font-weight: 700;
   text-align: center;
-  font-size: calc(var(--cell-font) - 0.5pt);
+  font-size: calc(var(--cell-font) - 0.8pt);
+  padding: 0 0.3mm;
+  text-overflow: clip;
 }
 
 .block-table tbody tr.zebra td {
@@ -812,6 +907,41 @@ select:focus {
 
 .block-table tbody td.col-round {
   text-align: center;
+  position: relative;
+}
+
+/* Check Box Glyph */
+.check-box-glyph {
+  display: inline-block;
+  width: 3.1mm;
+  height: 3.1mm;
+  border: 0.65pt solid #8b95a5;
+  border-radius: 0.5mm;
+  vertical-align: middle;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* Date + Grade Split Guide */
+.check-split-guide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.check-split-guide::after {
+  content: "";
+  display: block;
+  width: 0;
+  height: 62%;
+  border-left: 0.55pt dashed #9aa4b2;
+  margin-left: 28%;
+}
+
+/* 5-problem visual group divider */
+.block-table tbody tr.group-divider td {
+  border-bottom: 1.35px solid #2b3445;
 }
 
 /* Unit Header Row inside Table */
@@ -821,8 +951,9 @@ select:focus {
   font-weight: 700;
   text-align: left;
   padding: 0 1.6mm;
-  border-top: 1.2px solid var(--sheet-border);
-  border-bottom: 1px solid var(--sheet-border);
+  border-top: 1.3px solid var(--sheet-border);
+  border-bottom: 1.1px solid var(--sheet-border);
+  box-shadow: inset 2.2pt 0 0 var(--sheet-header-bg);
 }
 
 .unit-row-inner {
@@ -848,11 +979,27 @@ select:focus {
 
 /* Sheet Footer */
 .sheet-footer {
-  margin-top: 1.5mm;
-  text-align: right;
-  font-size: 8pt;
+  margin-top: 1.8mm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 7.8pt;
   color: #444;
   flex-shrink: 0;
+}
+
+.sheet-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #475569;
+}
+
+.sheet-page-num {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .empty-preview {

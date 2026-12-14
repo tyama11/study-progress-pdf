@@ -5,6 +5,8 @@ import {
   buildItems,
   buildPages,
   formatRanges,
+  optimizeLayoutForPages,
+  parseBulkUnitsText,
   validateUnits,
 } from './sheet-builder.js';
 
@@ -130,4 +132,54 @@ test('includeUnassigned appends missing ranges as その他', () => {
   assert.deepEqual(unitNames, ['A', 'その他']);
   const numbers = items.filter((i) => i.type === 'problem').map((i) => i.number);
   assert.deepEqual(numbers, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+});
+
+test('optimizeLayoutForPages fits 262 problems into exact target pages (1, 2, 3)', () => {
+  for (const targetPages of [1, 2, 3]) {
+    const opt = optimizeLayoutForPages({
+      ...DEFAULT_CONFIG,
+      useUnits: false,
+      totalProblems: 262,
+      rounds: 2,
+      targetPages,
+    });
+    assert.equal(opt.fitted, true);
+    assert.equal(opt.actualPages, targetPages);
+    const built = buildPages({
+      ...DEFAULT_CONFIG,
+      useUnits: false,
+      totalProblems: 262,
+      columnsPerPage: opt.columnsPerPage,
+      rowsPerColumn: opt.rowsPerColumn,
+    });
+    assert.equal(built.totalPages, targetPages);
+    assert.equal(built.totalProblemsRendered, 262);
+  }
+});
+
+test('optimizeLayoutForPages reports fitted=false when problem count exceeds 1-page physical limit', () => {
+  const opt = optimizeLayoutForPages({
+    ...DEFAULT_CONFIG,
+    useUnits: false,
+    totalProblems: 1000,
+    targetPages: 1,
+  });
+  assert.equal(opt.fitted, false);
+  assert.ok(opt.actualPages > 1);
+});
+
+test('parseBulkUnitsText parses comma, range, and space-separated lines', () => {
+  const parsed = parseBulkUnitsText(
+    '第1章 数と式, 1, 40\n第2章 集合と命題 41-80\n第3章 2次関数\t81〜140'
+  );
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].name, '第1章 数と式');
+  assert.equal(parsed[0].start, 1);
+  assert.equal(parsed[0].end, 40);
+  assert.equal(parsed[1].name, '第2章 集合と命題');
+  assert.equal(parsed[1].start, 41);
+  assert.equal(parsed[1].end, 80);
+  assert.equal(parsed[2].name, '第3章 2次関数');
+  assert.equal(parsed[2].start, 81);
+  assert.equal(parsed[2].end, 140);
 });

@@ -3,10 +3,12 @@ import {
   buildPages,
   clampInt,
   formatRanges,
+  optimizeLayoutForPages,
+  parseBulkUnitsText,
   validateUnits,
-} from './sheet-builder.js?v=1';
+} from './sheet-builder.js?v=2';
 
-const STORAGE_KEY_CURRENT = 'study_progress_pdf_current_v1';
+const STORAGE_KEY_CURRENT = 'study_progress_pdf_current_v2';
 const STORAGE_KEY_PRESETS = 'study_progress_pdf_presets_v1';
 
 const $ = (id) => document.getElementById(id);
@@ -28,21 +30,38 @@ const dom = {
   unitList: $('unitList'),
   btnAddUnit: $('btnAddUnit'),
   btnFillRemaining: $('btnFillRemaining'),
+  btnToggleBulk: $('btnToggleBulk'),
+  bulkUnitBox: $('bulkUnitBox'),
+  textareaBulkUnits: $('textareaBulkUnits'),
+  btnApplyBulkUnits: $('btnApplyBulkUnits'),
   selectUnitBreakMode: $('selectUnitBreakMode'),
   inputIncludeUnassigned: $('inputIncludeUnassigned'),
 
+  layoutModeBtns: Array.from(document.querySelectorAll('[data-layout-mode]')),
+  pageModeBox: $('pageModeBox'),
+  manualModeBox: $('manualModeBox'),
+  inputTargetPages: $('inputTargetPages'),
+  pageQuickBtns: Array.from(document.querySelectorAll('[data-pages]')),
+  autoLayoutNote: $('autoLayoutNote'),
+
   selectRounds: $('selectRounds'),
+  selectCheckStyle: $('selectCheckStyle'),
   selectMemoWidth: $('selectMemoWidth'),
+  inputNumberLabel: $('inputNumberLabel'),
+  inputMemoLabel: $('inputMemoLabel'),
   roundLabelsGrid: $('roundLabelsGrid'),
   selectColumnsPerPage: $('selectColumnsPerPage'),
   inputRowsPerColumn: $('inputRowsPerColumn'),
   selectTheme: $('selectTheme'),
   selectOrientation: $('selectOrientation'),
   selectHeaderTextColor: $('selectHeaderTextColor'),
+  inputGroupEvery5: $('inputGroupEvery5'),
+  inputShowLegend: $('inputShowLegend'),
   inputShowPageNumbers: $('inputShowPageNumbers'),
 
-  btnPresetStandard: $('btnPresetStandard'),
+  btnPresetModern: $('btnPresetModern'),
   btnPresetUnits: $('btnPresetUnits'),
+  btnPresetClassic: $('btnPresetClassic'),
 
   inputPresetName: $('inputPresetName'),
   btnSavePreset: $('btnSavePreset'),
@@ -111,6 +130,20 @@ function saveSavedPresets(presets) {
   }
 }
 
+function syncLayoutModeUI() {
+  const isPages = state.layoutMode !== 'manual';
+  dom.layoutModeBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.layoutMode === (isPages ? 'pages' : 'manual'));
+  });
+  dom.pageModeBox.classList.toggle('hidden', !isPages);
+  dom.manualModeBox.classList.toggle('hidden', isPages);
+
+  dom.pageQuickBtns.forEach((btn) => {
+    const p = Number.parseInt(btn.dataset.pages, 10);
+    btn.classList.toggle('active', p === clampInt(state.targetPages, 1, 50, 2));
+  });
+}
+
 function syncControlsFromState() {
   dom.inputTotalProblems.value = state.totalProblems;
   dom.inputStartNumber.value = state.startNumber;
@@ -126,13 +159,21 @@ function syncControlsFromState() {
   dom.selectUnitBreakMode.value = state.unitBreakMode || 'inline';
   dom.inputIncludeUnassigned.checked = Boolean(state.includeUnassigned);
 
+  dom.inputTargetPages.value = state.targetPages ?? 2;
+  syncLayoutModeUI();
+
   dom.selectRounds.value = String(state.rounds);
+  dom.selectCheckStyle.value = state.checkStyle || 'box';
   dom.selectMemoWidth.value = state.memoWidth || 'normal';
+  dom.inputNumberLabel.value = state.numberLabel ?? '';
+  dom.inputMemoLabel.value = state.memoLabel ?? '';
   dom.selectColumnsPerPage.value = String(state.columnsPerPage);
   dom.inputRowsPerColumn.value = state.rowsPerColumn;
-  dom.selectTheme.value = state.theme || 'classic-blue';
+  dom.selectTheme.value = state.theme || 'navy';
   dom.selectOrientation.value = state.orientation || 'portrait';
   dom.selectHeaderTextColor.value = state.headerTextColor || 'white';
+  dom.inputGroupEvery5.checked = Boolean(state.groupEvery5);
+  dom.inputShowLegend.checked = Boolean(state.showLegend);
   dom.inputShowPageNumbers.checked = Boolean(state.showPageNumbers);
 
   renderRoundLabelInputs();
@@ -141,7 +182,7 @@ function syncControlsFromState() {
 }
 
 function renderRoundLabelInputs() {
-  const rounds = clampInt(state.rounds, 1, 5, 2);
+  const rounds = clampInt(state.rounds, 1, 5, 3);
   dom.roundLabelsGrid.innerHTML = '';
   for (let i = 0; i < rounds; i += 1) {
     const input = document.createElement('input');
@@ -419,22 +460,24 @@ function updateDynamicPrintOrientation() {
 /**
  * Compute column widths inside a single block table (in %).
  */
-function computeSubColumnWidths(rounds, memoWidth, maxDigits = 3) {
-  let numW = 17;
+function computeSubColumnWidths(rounds, memoWidth, maxDigits, columnsPerPage) {
+  let numW = 16;
   if (maxDigits >= 4) {
-    numW = state.columnsPerPage >= 4 ? 23 : 20;
-  } else if (state.columnsPerPage >= 4) {
+    numW = columnsPerPage >= 4 ? 22 : 19;
+  } else if (columnsPerPage >= 5) {
+    numW = 21;
+  } else if (columnsPerPage >= 4) {
     numW = 19;
   } else if (rounds >= 4) {
-    numW = 16;
+    numW = 15;
   }
 
   let memoW = 0;
-  if (memoWidth === 'narrow') memoW = 19;
-  else if (memoWidth === 'normal') memoW = rounds <= 2 ? 37 : 25;
-  else if (memoWidth === 'wide') memoW = rounds <= 2 ? 45 : 33;
+  if (memoWidth === 'narrow') memoW = 18;
+  else if (memoWidth === 'normal') memoW = rounds <= 2 ? 37 : rounds === 3 ? 27 : 22;
+  else if (memoWidth === 'wide') memoW = rounds <= 2 ? 45 : rounds === 3 ? 34 : 28;
 
-  const remaining = Math.max(20, 100 - numW - memoW);
+  const remaining = Math.max(22, 100 - numW - memoW);
   const roundW = remaining / rounds;
   return { numW, memoW, roundW };
 }
@@ -443,32 +486,37 @@ function computeSubColumnWidths(rounds, memoWidth, maxDigits = 3) {
  * Compute row height (mm) and font size (pt) so rowsPerColumn + 1 header row
  * always fit cleanly inside A4 without overflowing to a blank page.
  */
-function computeRowMetrics() {
+function computeRowMetrics(effectiveCols, effectiveRows) {
   const isLandscape = state.orientation === 'landscape';
   const pageH = isLandscape ? 210 : 297;
-  const padV = isLandscape ? 20 : 24; // top + bottom padding
-  const titleH = state.showTitle ? 12.5 : 0;
-  const footerH = state.showPageNumbers ? 6 : 0;
-  const usableH = pageH - padV - titleH - footerH - 1; // 1mm safety margin
+  const padV = isLandscape ? 20 : 24;
+  const titleH = state.showTitle ? 13 : 0;
+  const footerH = state.showPageNumbers || state.showLegend ? 6.5 : 0;
+  const usableH = pageH - padV - titleH - footerH - 1.2;
 
-  const rowsPerCol = clampInt(state.rowsPerColumn, 10, 60, 40);
-  const totalLines = rowsPerCol + 1; // 1 thead row + N tbody rows
+  const totalLines = effectiveRows + 1;
   const rawRowH = usableH / totalLines;
-  const rowH = Math.min(7.4, Math.max(3.6, rawRowH));
+  const rowH = Math.min(8.2, Math.max(3.5, rawRowH));
 
   let fontPt = 8.5;
-  if (rowH < 4.8) fontPt = 6.8;
-  else if (rowH < 5.6) fontPt = 7.5;
-  else if (state.columnsPerPage >= 5 || state.rounds >= 4) fontPt = 7.5;
+  if (rowH < 4.4) fontPt = 6.5;
+  else if (rowH < 5.2) fontPt = 7.2;
+  else if (rowH < 5.9) fontPt = 7.8;
+  else if (effectiveCols >= 5 || state.rounds >= 4) fontPt = 7.5;
 
   return { rowH: rowH.toFixed(2), fontPt: fontPt.toFixed(1) };
 }
 
-function buildBlockTable(colItems, rounds, memoWidth, maxDigits) {
+function buildBlockTable(colItems, rounds, memoWidth, maxDigits, columnsPerPage) {
   const table = document.createElement('table');
   table.className = 'block-table';
 
-  const { numW, memoW, roundW } = computeSubColumnWidths(rounds, memoWidth, maxDigits);
+  const { numW, memoW, roundW } = computeSubColumnWidths(
+    rounds,
+    memoWidth,
+    maxDigits,
+    columnsPerPage
+  );
   const colgroup = document.createElement('colgroup');
 
   const colNum = document.createElement('col');
@@ -493,12 +541,12 @@ function buildBlockTable(colItems, rounds, memoWidth, maxDigits) {
   const headTr = document.createElement('tr');
 
   const thNum = document.createElement('th');
-  thNum.textContent = '';
+  thNum.textContent = (state.numberLabel || '').trim();
   headTr.appendChild(thNum);
 
   if (memoW > 0) {
     const thMemo = document.createElement('th');
-    thMemo.textContent = '';
+    thMemo.textContent = (state.memoLabel || '').trim();
     headTr.appendChild(thMemo);
   }
 
@@ -513,8 +561,10 @@ function buildBlockTable(colItems, rounds, memoWidth, maxDigits) {
   // Body
   const tbody = document.createElement('tbody');
   const totalSubCols = 1 + (memoW > 0 ? 1 : 0) + rounds;
+  const checkStyle = state.checkStyle || 'blank';
+  const groupEvery5 = Boolean(state.groupEvery5);
 
-  colItems.forEach((item) => {
+  colItems.forEach((item, rowIdx) => {
     const tr = document.createElement('tr');
     if (item.type === 'unit') {
       tr.className = 'unit-row';
@@ -535,9 +585,18 @@ function buildBlockTable(colItems, rounds, memoWidth, maxDigits) {
       td.appendChild(inner);
       tr.appendChild(td);
     } else {
-      if (item.stripeIndex % 2 === 1) {
-        tr.className = 'zebra';
+      const classes = [];
+      if (item.stripeIndex % 2 === 1) classes.push('zebra');
+      if (
+        groupEvery5 &&
+        (item.stripeIndex + 1) % 5 === 0 &&
+        rowIdx < colItems.length - 1 &&
+        colItems[rowIdx + 1].type === 'problem'
+      ) {
+        classes.push('group-divider');
       }
+      if (classes.length > 0) tr.className = classes.join(' ');
+
       const tdNum = document.createElement('td');
       tdNum.className = 'col-num';
       tdNum.textContent = String(item.number);
@@ -552,6 +611,15 @@ function buildBlockTable(colItems, rounds, memoWidth, maxDigits) {
       for (let r = 0; r < rounds; r += 1) {
         const tdR = document.createElement('td');
         tdR.className = 'col-round';
+        if (checkStyle === 'box') {
+          const box = document.createElement('span');
+          box.className = 'check-box-glyph';
+          tdR.appendChild(box);
+        } else if (checkStyle === 'split') {
+          const split = document.createElement('span');
+          split.className = 'check-split-guide';
+          tdR.appendChild(split);
+        }
         tr.appendChild(tdR);
       }
     }
@@ -570,8 +638,27 @@ function renderPreview() {
 
   updateDynamicPrintOrientation();
 
-  const layout = buildPages(state);
-  dom.summaryBadge.textContent = `全 ${layout.totalPages} ページ / ${layout.totalProblemsRendered} 問`;
+  let effectiveConfig = state;
+  if (state.layoutMode !== 'manual') {
+    const opt = optimizeLayoutForPages(state);
+    effectiveConfig = {
+      ...state,
+      columnsPerPage: opt.columnsPerPage,
+      rowsPerColumn: opt.rowsPerColumn,
+    };
+    dom.autoLayoutNote.classList.toggle('warn', !opt.fitted);
+    if (opt.fitted) {
+      dom.autoLayoutNote.textContent =
+        opt.actualPages === opt.targetPages
+          ? `自動調整: ${opt.columnsPerPage}列 × ${opt.rowsPerColumn}行 → ぴったり ${opt.actualPages} ページ`
+          : `自動調整: ${opt.columnsPerPage}列 × ${opt.rowsPerColumn}行（${opt.actualPages} ページに収まります）`;
+    } else {
+      dom.autoLayoutNote.textContent = `${opt.targetPages} ページには収まりません（最小 ${opt.actualPages} ページ: ${opt.columnsPerPage}列 × ${opt.rowsPerColumn}行）`;
+    }
+  }
+
+  const layout = buildPages(effectiveConfig);
+  dom.summaryBadge.textContent = `全 ${layout.totalPages} ページ / ${layout.totalProblemsRendered} 問（${layout.columnsPerPage}列×${layout.rowsPerColumn}行）`;
 
   dom.sheetsContainer.innerHTML = '';
 
@@ -584,17 +671,18 @@ function renderPreview() {
     return;
   }
 
-  const rounds = clampInt(state.rounds, 1, 5, 2);
+  const rounds = clampInt(state.rounds, 1, 5, 3);
   const memoWidth = state.memoWidth || 'normal';
   const maxDigits = String(endNum).length;
-  const { rowH, fontPt } = computeRowMetrics();
+  const { rowH, fontPt } = computeRowMetrics(layout.columnsPerPage, layout.rowsPerColumn);
   const isLandscape = state.orientation === 'landscape';
+  const showFooter = Boolean(state.showPageNumbers || state.showLegend);
 
   layout.pages.forEach((page) => {
     const sheet = document.createElement('section');
     sheet.className = [
       'sheet',
-      `theme-${state.theme || 'classic-blue'}`,
+      `theme-${state.theme || 'navy'}`,
       state.headerTextColor === 'black' ? 'header-fg-black' : '',
       isLandscape ? 'landscape' : '',
     ]
@@ -616,7 +704,8 @@ function renderPreview() {
         const meta = document.createElement('div');
         meta.className = 'sheet-meta';
         meta.innerHTML =
-          '<span>目標日:<span class="sheet-meta-line"></span></span>' +
+          '<span>開始:<span class="sheet-meta-line"></span></span>' +
+          '<span>目標:<span class="sheet-meta-line"></span></span>' +
           '<span>氏名:<span class="sheet-meta-line"></span></span>';
         header.appendChild(meta);
       }
@@ -629,15 +718,31 @@ function renderPreview() {
     colsGrid.style.setProperty('--cols', String(layout.columnsPerPage));
 
     page.columns.forEach((colItems) => {
-      colsGrid.appendChild(buildBlockTable(colItems, rounds, memoWidth, maxDigits));
+      colsGrid.appendChild(
+        buildBlockTable(colItems, rounds, memoWidth, maxDigits, layout.columnsPerPage)
+      );
     });
 
     sheet.appendChild(colsGrid);
 
-    if (state.showPageNumbers) {
+    if (showFooter) {
       const footer = document.createElement('footer');
       footer.className = 'sheet-footer';
-      footer.textContent = `${page.pageNumber} / ${layout.totalPages}`;
+
+      if (state.showLegend) {
+        const legend = document.createElement('div');
+        legend.className = 'sheet-legend';
+        legend.textContent = '記号例： ○ 完答　△ ヒントあり・要復習　× 解けず';
+        footer.appendChild(legend);
+      }
+
+      if (state.showPageNumbers) {
+        const pageNum = document.createElement('div');
+        pageNum.className = 'sheet-page-num';
+        pageNum.textContent = `${page.pageNumber} / ${layout.totalPages}`;
+        footer.appendChild(pageNum);
+      }
+
       sheet.appendChild(footer);
     }
 
@@ -657,7 +762,6 @@ function applyZoom() {
   let scale = 1;
   if (zoomMode === 'fit') {
     const availW = Math.max(320, dom.previewViewport.clientWidth - 48);
-    // Temporarily measure natural width
     const prevTransform = dom.sheetsContainer.style.transform;
     dom.sheetsContainer.style.transform = 'none';
     const sheetW = firstSheet.offsetWidth || 794;
@@ -717,6 +821,25 @@ function bindEvents() {
   dom.btnAddUnit.addEventListener('click', addUnit);
   dom.btnFillRemaining.addEventListener('click', fillRemainingUnits);
 
+  dom.btnToggleBulk.addEventListener('click', () => {
+    dom.bulkUnitBox.classList.toggle('hidden');
+    if (!dom.bulkUnitBox.classList.contains('hidden')) {
+      dom.textareaBulkUnits.value = state.units
+        .map((u) => `${u.name}, ${u.start}, ${u.end}`)
+        .join('\n');
+    }
+  });
+
+  dom.btnApplyBulkUnits.addEventListener('click', () => {
+    const parsed = parseBulkUnitsText(dom.textareaBulkUnits.value);
+    if (parsed.length === 0) return;
+    state.units = parsed;
+    dom.bulkUnitBox.classList.add('hidden');
+    saveCurrentState();
+    renderUnitEditorList();
+    renderPreview();
+  });
+
   dom.selectUnitBreakMode.addEventListener('change', (e) => {
     state.unitBreakMode = e.target.value;
     saveCurrentState();
@@ -729,10 +852,42 @@ function bindEvents() {
     renderPreview();
   });
 
+  dom.layoutModeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.layoutMode = btn.dataset.layoutMode === 'manual' ? 'manual' : 'pages';
+      syncLayoutModeUI();
+      saveCurrentState();
+      renderPreview();
+    });
+  });
+
+  dom.inputTargetPages.addEventListener('input', (e) => {
+    state.targetPages = clampInt(e.target.value, 1, 50, state.targetPages || 2);
+    syncLayoutModeUI();
+    saveCurrentState();
+    renderPreview();
+  });
+
+  dom.pageQuickBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.targetPages = clampInt(btn.dataset.pages, 1, 50, 2);
+      dom.inputTargetPages.value = state.targetPages;
+      syncLayoutModeUI();
+      saveCurrentState();
+      renderPreview();
+    });
+  });
+
   dom.selectRounds.addEventListener('change', (e) => {
-    state.rounds = clampInt(e.target.value, 1, 5, 2);
+    state.rounds = clampInt(e.target.value, 1, 5, 3);
     saveCurrentState();
     renderRoundLabelInputs();
+    renderPreview();
+  });
+
+  dom.selectCheckStyle.addEventListener('change', (e) => {
+    state.checkStyle = e.target.value;
+    saveCurrentState();
     renderPreview();
   });
 
@@ -742,8 +897,20 @@ function bindEvents() {
     renderPreview();
   });
 
+  dom.inputNumberLabel.addEventListener('input', (e) => {
+    state.numberLabel = e.target.value;
+    saveCurrentState();
+    renderPreview();
+  });
+
+  dom.inputMemoLabel.addEventListener('input', (e) => {
+    state.memoLabel = e.target.value;
+    saveCurrentState();
+    renderPreview();
+  });
+
   dom.selectColumnsPerPage.addEventListener('change', (e) => {
-    state.columnsPerPage = clampInt(e.target.value, 1, 5, 4);
+    state.columnsPerPage = clampInt(e.target.value, 1, 6, 4);
     saveCurrentState();
     renderPreview();
   });
@@ -772,13 +939,26 @@ function bindEvents() {
     renderPreview();
   });
 
+  dom.inputGroupEvery5.addEventListener('change', (e) => {
+    state.groupEvery5 = e.target.checked;
+    saveCurrentState();
+    renderPreview();
+  });
+
+  dom.inputShowLegend.addEventListener('change', (e) => {
+    state.showLegend = e.target.checked;
+    saveCurrentState();
+    renderPreview();
+  });
+
   dom.inputShowPageNumbers.addEventListener('change', (e) => {
     state.showPageNumbers = e.target.checked;
     saveCurrentState();
     renderPreview();
   });
 
-  dom.btnPresetStandard.addEventListener('click', () => {
+  // Quick Presets
+  dom.btnPresetModern.addEventListener('click', () => {
     state = cloneDeep(DEFAULT_CONFIG);
     saveCurrentState();
     syncControlsFromState();
@@ -789,15 +969,39 @@ function bindEvents() {
     state = {
       ...cloneDeep(DEFAULT_CONFIG),
       title: '参考書 進捗管理表（単元別）',
-      showTitle: true,
-      showMetaFields: true,
-      showPageNumbers: true,
-      totalProblems: 262,
       useUnits: true,
       unitBreakMode: 'inline',
+      layoutMode: 'pages',
+      targetPages: 2,
       rounds: 3,
-      columnsPerPage: 3,
+      checkStyle: 'box',
+      groupEvery5: true,
+    };
+    saveCurrentState();
+    syncControlsFromState();
+    renderPreview();
+  });
+
+  dom.btnPresetClassic.addEventListener('click', () => {
+    state = {
+      ...cloneDeep(DEFAULT_CONFIG),
+      title: '',
+      showTitle: false,
+      showMetaFields: false,
+      showLegend: false,
+      showPageNumbers: false,
+      useUnits: false,
+      layoutMode: 'manual',
+      columnsPerPage: 4,
       rowsPerColumn: 40,
+      rounds: 2,
+      memoWidth: 'normal',
+      numberLabel: '',
+      memoLabel: '',
+      checkStyle: 'blank',
+      groupEvery5: false,
+      theme: 'classic-blue',
+      headerTextColor: 'white',
     };
     saveCurrentState();
     syncControlsFromState();

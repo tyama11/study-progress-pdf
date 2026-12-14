@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>参考書 進捗管理PDFメーカー</title>
-    <link rel="stylesheet" href="styles.css?v=1" />
+    <link rel="stylesheet" href="styles.css?v=2" />
   </head>
   <body>
     <div class="app-shell">
@@ -19,11 +19,14 @@
             </div>
           </div>
           <div class="quick-presets">
-            <button type="button" class="chip-btn" id="btnPresetStandard">
-              標準（262問・単元なし）
+            <button type="button" class="chip-btn" id="btnPresetModern">
+              実用スタイル
             </button>
             <button type="button" class="chip-btn" id="btnPresetUnits">
-              単元ありサンプル
+              単元あり例
+            </button>
+            <button type="button" class="chip-btn" id="btnPresetClassic">
+              PDF原本様式
             </button>
           </div>
         </header>
@@ -31,7 +34,7 @@
         <div class="sidebar-scroll">
           <!-- Section 1: Problem count & Title -->
           <section class="card">
-            <h2 class="card-title">1. 問題数と基本情報</h2>
+            <h2 class="card-title">1. 問題数とタイトル</h2>
 
             <div class="field-row two-col">
               <label class="field">
@@ -62,11 +65,11 @@
             <div class="field-divider"></div>
 
             <label class="toggle-row">
-              <input type="checkbox" id="inputShowTitle" />
+              <input type="checkbox" id="inputShowTitle" checked />
               <span>参考書タイトルを上部に表示</span>
             </label>
 
-            <div id="titleOptionsBox" class="sub-box hidden">
+            <div id="titleOptionsBox" class="sub-box">
               <label class="field">
                 <span class="field-label">参考書名・タイトル</span>
                 <input
@@ -77,8 +80,8 @@
                 />
               </label>
               <label class="toggle-row compact">
-                <input type="checkbox" id="inputShowMetaFields" />
-                <span>目標日・氏名欄も表示</span>
+                <input type="checkbox" id="inputShowMetaFields" checked />
+                <span>開始日・目標日・氏名欄も表示</span>
               </label>
             </div>
           </section>
@@ -95,7 +98,7 @@
             </div>
 
             <div id="unitOffHint" class="muted-note">
-              単元を分けず、1番から通し番号で表を作成します（PDF標準様式）。
+              単元を分けず、開始番号から通し番号で表を作成します。
             </div>
 
             <div id="unitEditorBox" class="hidden">
@@ -110,6 +113,25 @@
                 <button type="button" class="btn btn-ghost btn-sm" id="btnFillRemaining">
                   残りを自動追加
                 </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnToggleBulk">
+                  一括入力
+                </button>
+              </div>
+
+              <div id="bulkUnitBox" class="sub-box hidden">
+                <label class="field">
+                  <span class="field-label">1行に「単元名, 開始, 終了」で入力</span>
+                  <textarea
+                    id="textareaBulkUnits"
+                    rows="4"
+                    placeholder="第1章 数と式, 1, 40&#10;第2章 集合と命題, 41, 80&#10;第3章 2次関数, 81, 140"
+                  ></textarea>
+                </label>
+                <div class="unit-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnApplyBulkUnits">
+                    この内容で単元を置き換え
+                  </button>
+                </div>
               </div>
 
               <div class="field-divider"></div>
@@ -130,29 +152,146 @@
             </div>
           </section>
 
-          <!-- Section 3: Layout & Style -->
+          <!-- Section 3: Page count & Layout -->
           <section class="card">
-            <h2 class="card-title">3. 表の様式・レイアウト</h2>
+            <h2 class="card-title">3. ページ数とレイアウト</h2>
+
+            <div class="segmented" role="group" aria-label="レイアウト指定方式">
+              <button type="button" class="seg-btn active" data-layout-mode="pages">
+                ページ数で指定（自動）
+              </button>
+              <button type="button" class="seg-btn" data-layout-mode="manual">
+                列数・行数を手動指定
+              </button>
+            </div>
+
+            <div id="pageModeBox" class="sub-box">
+              <div class="field-row page-pick-row">
+                <label class="field">
+                  <span class="field-label">目標ページ数</span>
+                  <input
+                    type="number"
+                    id="inputTargetPages"
+                    min="1"
+                    max="50"
+                    step="1"
+                    value="2"
+                  />
+                </label>
+                <div class="page-quick-btns" aria-label="ページ数クイック選択">
+                  <button type="button" class="mini-pill" data-pages="1">1枚</button>
+                  <button type="button" class="mini-pill" data-pages="2">2枚</button>
+                  <button type="button" class="mini-pill" data-pages="3">3枚</button>
+                  <button type="button" class="mini-pill" data-pages="4">4枚</button>
+                </div>
+              </div>
+              <div class="auto-layout-note" id="autoLayoutNote">
+                自動調整: 3列 × 44行 → ぴったり 2ページ
+              </div>
+            </div>
+
+            <div id="manualModeBox" class="sub-box hidden">
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">1ページの列ブロック数</span>
+                  <select id="selectColumnsPerPage">
+                    <option value="1">1列</option>
+                    <option value="2">2列</option>
+                    <option value="3">3列</option>
+                    <option value="4" selected>4列</option>
+                    <option value="5">5列</option>
+                    <option value="6">6列</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label">1列あたりの行数</span>
+                  <input
+                    type="number"
+                    id="inputRowsPerColumn"
+                    min="10"
+                    max="60"
+                    step="1"
+                    value="40"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div class="field-divider"></div>
+
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">用紙の向き（A4）</span>
+                <select id="selectOrientation">
+                  <option value="portrait" selected>A4 縦</option>
+                  <option value="landscape">A4 横</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">配色テーマ</span>
+                <select id="selectTheme">
+                  <option value="navy" selected>ネイビー（見やすい）</option>
+                  <option value="classic-blue">PDF原本（ブルー）</option>
+                  <option value="emerald">グリーン</option>
+                  <option value="slate">グレー</option>
+                  <option value="mono">モノクロ（白黒印刷）</option>
+                </select>
+              </label>
+            </div>
+          </section>
+
+          <!-- Section 4: Table Columns & Style -->
+          <section class="card">
+            <h2 class="card-title">4. 表の様式・チェック欄</h2>
 
             <div class="field-row two-col">
               <label class="field">
                 <span class="field-label">周回数（チェック列）</span>
                 <select id="selectRounds">
                   <option value="1">1回</option>
-                  <option value="2" selected>2回（標準）</option>
-                  <option value="3">3回</option>
+                  <option value="2">2回</option>
+                  <option value="3" selected>3回</option>
                   <option value="4">4回</option>
                   <option value="5">5回</option>
                 </select>
               </label>
               <label class="field">
+                <span class="field-label">チェック欄の様式</span>
+                <select id="selectCheckStyle">
+                  <option value="box" selected>チェック枠（□）付き</option>
+                  <option value="split">日付＋評価ガイド（｜）</option>
+                  <option value="blank">空白（PDF原本通り）</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="field-row two-col">
+              <label class="field">
                 <span class="field-label">メモ欄（空白列）</span>
                 <select id="selectMemoWidth">
                   <option value="none">なし</option>
                   <option value="narrow">狭め</option>
-                  <option value="normal" selected>標準（PDF通り）</option>
+                  <option value="normal" selected>標準</option>
                   <option value="wide">広め</option>
                 </select>
+              </label>
+              <label class="field">
+                <span class="field-label">見出しの文字色</span>
+                <select id="selectHeaderTextColor">
+                  <option value="white" selected>白（見やすい）</option>
+                  <option value="black">黒（PDF原本寄り）</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">番号列の見出し</span>
+                <input type="text" id="inputNumberLabel" maxlength="8" placeholder="空白可" />
+              </label>
+              <label class="field">
+                <span class="field-label">メモ欄の見出し</span>
+                <input type="text" id="inputMemoLabel" maxlength="12" placeholder="空白可" />
               </label>
             </div>
 
@@ -161,70 +300,25 @@
               <div class="round-labels-grid" id="roundLabelsGrid"></div>
             </div>
 
-            <div class="field-row two-col">
-              <label class="field">
-                <span class="field-label">1ページの列ブロック数</span>
-                <select id="selectColumnsPerPage">
-                  <option value="1">1列</option>
-                  <option value="2">2列</option>
-                  <option value="3">3列</option>
-                  <option value="4" selected>4列（標準）</option>
-                  <option value="5">5列</option>
-                </select>
-              </label>
-              <label class="field">
-                <span class="field-label">1列あたりの行数</span>
-                <input
-                  type="number"
-                  id="inputRowsPerColumn"
-                  min="10"
-                  max="60"
-                  step="1"
-                  value="40"
-                />
-              </label>
-            </div>
+            <div class="field-divider"></div>
 
-            <div class="field-row two-col">
-              <label class="field">
-                <span class="field-label">配色テーマ</span>
-                <select id="selectTheme">
-                  <option value="classic-blue" selected>PDF標準（ブルー）</option>
-                  <option value="navy">ネイビー</option>
-                  <option value="emerald">グリーン</option>
-                  <option value="slate">グレー</option>
-                  <option value="mono">モノクロ（白黒印刷）</option>
-                </select>
-              </label>
-              <label class="field">
-                <span class="field-label">用紙の向き（A4）</span>
-                <select id="selectOrientation">
-                  <option value="portrait" selected>A4 縦（標準）</option>
-                  <option value="landscape">A4 横</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="field-row two-col">
-              <label class="field">
-                <span class="field-label">見出しの文字色</span>
-                <select id="selectHeaderTextColor">
-                  <option value="white" selected>白（見やすい）</option>
-                  <option value="black">黒（PDF原本寄り）</option>
-                </select>
-              </label>
-              <div class="field align-end">
-                <label class="toggle-row compact">
-                  <input type="checkbox" id="inputShowPageNumbers" />
-                  <span>ページ番号を表示</span>
-                </label>
-              </div>
-            </div>
+            <label class="toggle-row compact">
+              <input type="checkbox" id="inputGroupEvery5" checked />
+              <span>5問ごとに区切り線を入れる（視認性アップ）</span>
+            </label>
+            <label class="toggle-row compact">
+              <input type="checkbox" id="inputShowLegend" checked />
+              <span>下部に凡例（○完答 / △要復習 / ×解けず）を表示</span>
+            </label>
+            <label class="toggle-row compact">
+              <input type="checkbox" id="inputShowPageNumbers" checked />
+              <span>ページ番号を表示（1 / 2）</span>
+            </label>
           </section>
 
-          <!-- Section 4: Saved Bookmarks -->
+          <!-- Section 5: Saved Bookmarks -->
           <section class="card">
-            <h2 class="card-title">4. 設定の保存・呼び出し</h2>
+            <h2 class="card-title">5. 設定の保存・呼び出し</h2>
             <div class="save-row">
               <input
                 type="text"
@@ -271,6 +365,6 @@
       </main>
     </div>
 
-    <script type="module" src="app.js?v=1"></script>
+    <script type="module" src="app.js?v=2"></script>
   </body>
 </html>

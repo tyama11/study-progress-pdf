@@ -4,10 +4,11 @@
  */
 
 export const DEFAULT_CONFIG = {
-  title: '',
-  showTitle: false,
-  showMetaFields: false,
-  showPageNumbers: false,
+  title: '参考書 進捗管理表',
+  showTitle: true,
+  showMetaFields: true,
+  showPageNumbers: true,
+  showLegend: true,
   startNumber: 1,
   totalProblems: 262,
   useUnits: false,
@@ -20,13 +21,19 @@ export const DEFAULT_CONFIG = {
     { id: 'u4', name: '第4章 図形と計量', start: 141, end: 200 },
     { id: 'u5', name: '第5章 データの分析', start: 201, end: 262 },
   ],
-  rounds: 2,
+  layoutMode: 'pages', // 'pages' | 'manual'
+  targetPages: 2,
+  rounds: 3,
   roundLabels: ['1回目', '2回目', '3回目', '4回目', '5回目'],
   memoWidth: 'normal', // 'none' | 'narrow' | 'normal' | 'wide'
+  memoLabel: 'メモ',
+  numberLabel: 'No.',
+  checkStyle: 'box', // 'blank' | 'box' | 'split'
+  groupEvery5: true,
   columnsPerPage: 4,
   rowsPerColumn: 40,
   orientation: 'portrait', // 'portrait' | 'landscape'
-  theme: 'classic-blue', // 'classic-blue' | 'navy' | 'emerald' | 'slate' | 'mono'
+  theme: 'navy', // 'classic-blue' | 'navy' | 'emerald' | 'slate' | 'mono'
   headerTextColor: 'white', // 'white' | 'black'
 };
 
@@ -312,4 +319,199 @@ export function buildPages(config) {
     columnsPerPage,
     rowsPerColumn,
   };
+}
+
+/**
+ * Find the most readable (columnsPerPage, rowsPerColumn) combination
+ * to fit the sheet into `targetPages` A4 pages.
+ *
+ * Returns:
+ *   {
+ *     columnsPerPage: number,
+ *     rowsPerColumn: number,
+ *     targetPages: number,
+ *     actualPages: number,
+ *     fitted: boolean,
+ *   }
+ */
+export function optimizeLayoutForPages(config) {
+  const targetPages = clampInt(config.targetPages, 1, 50, 2);
+  const isLandscape = config.orientation === 'landscape';
+  const rounds = clampInt(config.rounds, 1, 5, 3);
+  const hasMemo = (config.memoWidth || 'normal') !== 'none';
+
+  const usableW = isLandscape ? 275 : 188;
+  const pageH = isLandscape ? 210 : 297;
+  const padV = isLandscape ? 20 : 24;
+  const titleH = config.showTitle ? 14 : 0;
+  const footerH = config.showPageNumbers || config.showLegend ? 7 : 0;
+  const usableH = pageH - padV - titleH - footerH - 1;
+
+  // Candidate column counts & row ranges by orientation
+  const maxCols = isLandscape ? 6 : rounds >= 4 ? 4 : 5;
+  const minRows = isLandscape ? 10 : 12;
+  const maxRows = isLandscape ? 40 : 60;
+
+  // Minimum comfortable width per block table (mm)
+  const minComfortColW =
+    11 + (hasMemo ? 14 : 0) + rounds * (config.checkStyle === 'split' ? 12 : 9.5);
+
+  let best = null;
+  let densest = null;
+
+  for (let cols = 1; cols <= maxCols; cols += 1) {
+    const colW = usableW / cols;
+
+    // Track densest layout in case targetPages is physically unreachable
+    const maxDensityRes = buildPages({
+      ...config,
+      columnsPerPage: cols,
+      rowsPerColumn: maxRows,
+    });
+    if (
+      !densest ||
+      maxDensityRes.totalPages < densest.actualPages ||
+      (maxDensityRes.totalPages === densest.actualPages && cols < densest.columnsPerPage)
+    ) {
+      densest = {
+        columnsPerPage: cols,
+        rowsPerColumn: maxRows,
+        targetPages,
+        actualPages: maxDensityRes.totalPages,
+        fitted: maxDensityRes.totalPages <= targetPages,
+      };
+    }
+
+    if (maxDensityRes.totalPages > targetPages) {
+      continue;
+    }
+
+    // Binary search for the smallest rowsPerColumn that fits within targetPages
+    let lo = minRows;
+    let hi = maxRows;
+    let bestRowsForCol = maxRows;
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const res = buildPages({
+        ...config,
+        columnsPerPage: cols,
+        rowsPerColumn: mid,
+      });
+      if (res.totalPages <= targetPages) {
+        bestRowsForCol = mid;
+        hi = mid - 1;
+      } else {
+        lo = mid + 1;
+      }
+    }
+
+    const res = buildPages({
+      ...config,
+      columnsPerPage: cols,
+      rowsPerColumn: bestRowsForCol,
+    });
+
+    const rowH = Math.min(8.2, usableH / (bestRowsForCol + 1));
+
+    // Score readability & visual balance
+    let score = 0;
+
+    // 1. Exact page match is strongly preferred
+    if (res.totalPages === targetPages) {
+      score += 120;
+    } else {
+      score -= (targetPages - res.totalPages) * 40;
+    }
+
+    // 2. Comfortable row height (ideal 5.8mm - 7.8mm)
+    if (rowH >= 5.8 && rowH <= 7.8) {
+      score += 45;
+    } else if (rowH >= 5.0) {
+      score += 25 - Math.abs(rowH - 6.5) * 6;
+    } else {
+      score -= (5.0 - rowH) * 35;
+    }
+
+    // 3. Comfortable column width
+    if (colW >= minComfortColW) {
+      score += 35;
+      // Slight penalty if single column is overly wide when 2+ columns look cleaner
+      if (cols === 1 && colW > 140) score -= 15;
+    } else {
+      score -= (minComfortColW - colW) * 4.5;
+    }
+
+    // 4. Last-page fill balance (avoid having just 1 tiny trailing column if another cols fits cleanly)
+    const lastPageCols = res.pages.length > 0 ? res.pages[res.pages.length - 1].columns.length : 0;
+    const fillRatio = cols > 0 ? lastPageCols / cols : 1;
+    score += fillRatio * 14;
+
+    if (!best || score > best.score) {
+      best = {
+        score,
+        columnsPerPage: cols,
+        rowsPerColumn: bestRowsForCol,
+        targetPages,
+        actualPages: res.totalPages,
+        fitted: true,
+      };
+    }
+  }
+
+  if (best) {
+    return {
+      columnsPerPage: best.columnsPerPage,
+      rowsPerColumn: best.rowsPerColumn,
+      targetPages: best.targetPages,
+      actualPages: best.actualPages,
+      fitted: true,
+    };
+  }
+
+  return (
+    densest || {
+      columnsPerPage: 4,
+      rowsPerColumn: 40,
+      targetPages,
+      actualPages: 1,
+      fitted: true,
+    }
+  );
+}
+
+/**
+ * Parse bulk unit text lines like:
+ *   第1章 数と式, 1, 40
+ *   第2章 集合と命題 41-80
+ *   第3章 2次関数	81〜140
+ */
+export function parseBulkUnitsText(text) {
+  const lines = String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const units = [];
+  lines.forEach((line, idx) => {
+    // Pattern 1: "name, start, end" or tab-separated
+    let match = line.match(/^(.+?)[,\t]\s*(\d+)\s*[,\t\-〜~]\s*(\d+)$/);
+    if (!match) {
+      // Pattern 2: "name 1-40" or "name 1〜40" or "name 1 40"
+      match = line.match(/^(.+?)\s+(\d+)\s*[-〜~,\s]\s*(\d+)$/);
+    }
+    if (match) {
+      const name = match[1].trim();
+      const start = Number.parseInt(match[2], 10);
+      const end = Number.parseInt(match[3], 10);
+      if (name && !Number.isNaN(start) && !Number.isNaN(end)) {
+        units.push({
+          id: `u_bulk_${idx}_${Date.now()}`,
+          name,
+          start,
+          end,
+        });
+      }
+    }
+  });
+  return units;
 }
